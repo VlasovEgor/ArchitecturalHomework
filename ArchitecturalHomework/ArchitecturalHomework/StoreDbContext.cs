@@ -1,0 +1,35 @@
+﻿using ArchitecturalHomework.Configuration;
+using ArchitecturalHomework.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArchitecturalHomework;
+
+public class StoreDbContext: DbContext
+{
+    public DbSet<Customer> Customers { get; set; }
+    public DbSet<Order> Orders { get; set; }
+    public DbSet<Product> Products { get; set; }
+    public DbSet<OrderItem> OrderItems { get; set; }
+    
+    private readonly IConfiguration _configuration;
+    
+    public StoreDbContext(IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder builder)
+    {
+        builder.UseNpgsql(_configuration.GetConnectionString(nameof(StoreDbContext)));
+    }
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        builder.ApplyConfiguration(new CustomersConfiguration());
+        builder.ApplyConfiguration(new ProductsConfiguration());
+        builder.ApplyConfiguration(new OrdersConfiguration());
+        builder.ApplyConfiguration(new OrderItemsConfiguration());
+        
+        base.OnModelCreating(builder);
+    }
+}
