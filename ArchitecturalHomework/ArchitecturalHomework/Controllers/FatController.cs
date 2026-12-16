@@ -10,7 +10,7 @@ using MimeKit;
 namespace ArchitecturalHomework.Controllers;
 
 [ApiController]
-[Route("api/orders")]
+[Route("api/fat/orders")]
 public class FatController: ControllerBase
 {   
     private const float DISCOUNT = 0.1f;
@@ -30,7 +30,7 @@ public class FatController: ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get(Guid orderId, CancellationToken cancellationToken)
     {   
-        _logger.LogInformation("Запрошен заказ {OrderId}.", orderId);
+        _logger.LogInformation("Order {OrderId} requested.", orderId);
 
         var result =  await _dbContext.Orders.Include(order => order.OrderItems)
             .ThenInclude(orderItem => orderItem.Product)
@@ -38,7 +38,7 @@ public class FatController: ControllerBase
         
         if(result == null)
         {
-            _logger.LogWarning("Заказ {OrderId} не найден.", orderId);
+            _logger.LogWarning("Order {OrderId} not found.", orderId);
             return NotFound();
         }
 
@@ -51,7 +51,7 @@ public class FatController: ControllerBase
 
         OrderDto orderDto = new OrderDto(result.OrderId, result.CustomerId, result.OrderDate, orderItemDtos.ToArray());
         
-        _logger.LogInformation("Заказ {OrderId} получен. Количество позиций: {ItemCount}.",
+        _logger.LogInformation("Order {OrderId} retrieved. Item count: {ItemCount}.",
             result.OrderId, orderItemDtos.Count);
 
         return Ok(orderDto);
@@ -60,7 +60,7 @@ public class FatController: ControllerBase
     [HttpPost]
     public async Task<IActionResult> Post(CreateOrderRequest createOrderRequest, CancellationToken cancellationToken)
     {
-        _logger.LogInformation("Начато оформление заказа покупателя {CustomerId}.", createOrderRequest.CustomerId);
+        _logger.LogInformation("Started creating an order for customer {CustomerId}.", createOrderRequest.CustomerId);
 
         Customer? customer = await _dbContext.Customers.
             FirstOrDefaultAsync(c => c.CustomerId == createOrderRequest.CustomerId, cancellationToken);
@@ -84,18 +84,17 @@ public class FatController: ControllerBase
         {   
             if(orderItem is null)
             {
-                _logger.LogWarning("Заказ покупателя {CustomerId} отклонён: передана пустая позиция.",
+                _logger.LogWarning("Order for customer {CustomerId} rejected: item is null.",
                     createOrderRequest.CustomerId);
                 return BadRequest("Order item not found");
             }
 
             if (orderItem.ProductId == Guid.Empty)
             {
-                _logger.LogWarning("Заказ покупателя {CustomerId} отклонён: идентификатор товара пуст.",
+                _logger.LogWarning("Order for customer {CustomerId} rejected: product ID is empty.",
                     createOrderRequest.CustomerId);
                 return BadRequest("ProductId can't be empty.");
             }
-
 
             if (!await _dbContext.Products.AnyAsync(p => p.ProductId == orderItem.ProductId, cancellationToken))
             {   
@@ -108,7 +107,6 @@ public class FatController: ControllerBase
                 _logger.LogError("Quantity must be greater than zero");
                 return BadRequest("Quantity must be greater than zero");
             }
-
 
             if (!productIds.Add(orderItem.ProductId))
             {
@@ -127,18 +125,18 @@ public class FatController: ControllerBase
             }
             
             purePrice += orderItem.Quantity * product.Price;
-            _logger.LogDebug("Проверена позиция товара {ProductId}: количество {Quantity}, цена {UnitPrice}.",
+            _logger.LogDebug("Validated product {ProductId}: quantity {Quantity}, unit price {UnitPrice}.",
                 product.ProductId, orderItem.Quantity, product.Price);
         }
         
         decimal finalPrice = purePrice * (decimal)(1-DISCOUNT);
         _logger.LogInformation(
-            "Рассчитана стоимость заказа покупателя {CustomerId}: до скидки {Subtotal}, доля скидки {DiscountRate}, итог {FinalPrice}.",
+            "Calculated order total for customer {CustomerId}: subtotal {Subtotal}, discount rate {DiscountRate}, final price {FinalPrice}.",
             customer.CustomerId, purePrice, DISCOUNT, finalPrice);
         
         if(customer.Balance < finalPrice)
         {
-            _logger.LogWarning("Заказ покупателя {CustomerId} отклонён: недостаточно средств для суммы {FinalPrice}.",
+            _logger.LogWarning("Order for customer {CustomerId} rejected: insufficient funds for total {FinalPrice}.",
                 customer.CustomerId, finalPrice);
             return Conflict("There isn’t enough money in the balance");
         }
@@ -168,7 +166,7 @@ public class FatController: ControllerBase
             };
             
             product.Quantity -=  (uint)orderItem.Quantity;
-            _logger.LogDebug("Подготовлено списание товара {ProductId} для заказа {OrderId}: количество {Quantity}, остаток {RemainingQuantity}.",
+            _logger.LogDebug("Prepared stock deduction for product {ProductId}, order {OrderId}: quantity {Quantity}, remaining quantity {RemainingQuantity}.",
                 product.ProductId, order.OrderId, orderItem.Quantity, product.Quantity);
             orderItems.Add(orderItem);
         }
@@ -180,12 +178,12 @@ public class FatController: ControllerBase
         
         customer.Balance -= finalPrice;
         
-        _logger.LogInformation("Сохранение заказа {OrderId} покупателя {CustomerId}: позиций {ItemCount}, сумма {FinalPrice}.",
+        _logger.LogInformation("Saving order {OrderId} for customer {CustomerId}: item count {ItemCount}, total {FinalPrice}.",
             order.OrderId, customer.CustomerId, orderItems.Count, finalPrice);
         await _dbContext.SaveChangesAsync(cancellationToken);
-        _logger.LogInformation("Заказ {OrderId} сохранён в БД.", order.OrderId);
+        _logger.LogInformation("Order {OrderId} saved to the database.", order.OrderId);
         
-        //_logger.LogInformation("Подготовка уведомления о создании заказа {OrderId}.", order.OrderId);
+        //_logger.LogInformation("Preparing the notification for order {OrderId}.", order.OrderId);
         //var message = new MimeMessage();
         //message.From.Add(MailboxAddress.Parse(_configuration["Smtp:Email"]!));
         //message.To.Add(MailboxAddress.Parse("vlasovegorvazhnoe@gmail.com"));
@@ -197,22 +195,22 @@ public class FatController: ControllerBase
 
         //using (var client = new SmtpClient())
         //{
-        //    _logger.LogDebug("Подключение к SMTP для уведомления о заказе {OrderId}.", order.OrderId);
+        //    _logger.LogDebug("Connecting to SMTP for the notification about order {OrderId}.", order.OrderId);
         //    await client.ConnectAsync(
         //        _configuration["Smtp:Host"],
         //        _configuration.GetValue<int>("Smtp:Port"),
         //        SecureSocketOptions.StartTls,
         //        cancellationToken);
         //    
-        //    _logger.LogInformation("Отправка уведомления о создании заказа {OrderId}.", order.OrderId);
+        //    _logger.LogInformation("Sending the notification about order {OrderId}.", order.OrderId);
         //    await client.SendAsync(message, cancellationToken);
-        //    _logger.LogInformation("Уведомление о создании заказа {OrderId} отправлено.", order.OrderId);
+        //    _logger.LogInformation("Notification about order {OrderId} sent.", order.OrderId);
         //    await client.DisconnectAsync(true, cancellationToken);
-        //    _logger.LogDebug("Соединение с SMTP для заказа {OrderId} закрыто.", order.OrderId);
+        //    _logger.LogDebug("SMTP connection for order {OrderId} closed.", order.OrderId);
         //}
         
         
-        _logger.LogInformation("Оформление заказа {OrderId} завершено.", order.OrderId);
+        _logger.LogInformation("Order {OrderId} creation completed.", order.OrderId);
         return Ok(order.OrderId);
     }
 }

@@ -1,4 +1,4 @@
 ﻿namespace ArchitecturalHomework.DTO;
 
 
-public record OrderDto(Guid OrdersId, Guid CustomerId, DateTimeOffset OrderDate, params OrderItemDto[] OrderItems);
+public record OrderDto(Guid OrderId, Guid CustomerId, DateTimeOffset OrderDate, params OrderItemDto[] OrderItems);

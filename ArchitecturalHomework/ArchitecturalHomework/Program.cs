@@ -1,4 +1,6 @@
 using ArchitecturalHomework;
+using ArchitecturalHomework.Repositories;
+using ArchitecturalHomework.Services;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -9,6 +11,11 @@ builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+builder.Services.AddTransient<IOrderRepository, StoreRepository>();
+builder.Services.AddTransient<PurchaseService>();
+builder.Services.AddTransient<DiscountService>();
+builder.Services.AddTransient<EmailService>();
 
 builder.Services.AddDbContext<StoreDbContext>();
 
