@@ -1,5 +1,6 @@
 ﻿using ArchitecturalHomework.DTO;
 using ArchitecturalHomework.Models;
+using ArchitecturalHomework.Payment;
 using ArchitecturalHomework.Repositories;
 
 namespace ArchitecturalHomework.Services;
@@ -9,19 +10,20 @@ public class PurchaseService
     private readonly IOrderRepository _storeRepository;
     private readonly DiscountService _discountService;
     private readonly EmailService _emailService;
+    private readonly PaymentService _paymentService;
     private readonly ILogger<PurchaseService> _logger;
 
     public PurchaseService(IOrderRepository storeRepository, DiscountService discountService, ILogger<PurchaseService>
-        logger, EmailService emailService)
+        logger, EmailService emailService, PaymentService paymentService, IIdempotencyStore idempotencyStore)
     {
         _storeRepository = storeRepository;
         _discountService = discountService;
         _logger = logger;
         _emailService = emailService;
+        _paymentService = paymentService;
     }
 
-    public async Task<CreateOrderResult> CreateOrder(CreateOrderRequest createOrderRequest, CancellationToken
-        cancellationToken)
+    public async Task<CreateOrderResult> CreateOrder(CreateOrderRequest createOrderRequest, CancellationToken cancellationToken)
     {
         var customer = await _storeRepository.TryGetCustomer(createOrderRequest.CustomerId, cancellationToken);
         if (customer is null)
@@ -32,20 +34,28 @@ public class PurchaseService
             return new CreateOrderResult(ErrorCode: errorCode);
 
         decimal finalPrice = CalculateFinalPrice(customer.CustomerId, purePrice);
-
-        if (customer.Balance < finalPrice)
+        
+        PaymentResult result = await _paymentService.Pay(customer.CustomerId, finalPrice, createOrderRequest.PaymentMethod, 
+            cancellationToken);
+        
+        if (result.IsSuccessful == false)
         {
-            _logger.LogWarning("Order for customer {CustomerId} rejected: insufficient funds for total {FinalPrice}.",
-                customer.CustomerId, finalPrice);
-            return new CreateOrderResult(ErrorCode: CreateOrderError.InsufficientFundsOnBalance);
+            CreateOrderError createOrderError = result.ErrorCode switch
+            {
+                PaymentError.CustomerNotFound => CreateOrderError.CustomerNotFound,
+                PaymentError.InsufficientFunds => CreateOrderError.InsufficientFundsOnBalance,
+                PaymentError.UnknownPaymentMethod => CreateOrderError.UnknownPaymentMethod,
+                PaymentError.ProviderDeclined => CreateOrderError.PaymentDeclined,
+                _ => CreateOrderError.PaymentFailed
+            };
+
+            return new CreateOrderResult(ErrorCode: createOrderError, ErrorMessage: result.ErrorMessage);
         }
         
-        customer.Balance -= finalPrice;
-
         Order order = await PrepareOrderAsync(customer.CustomerId, createOrderRequest.OrderItems, cancellationToken);
-        
         _emailService.Send();
         await _storeRepository.CreateOrder(order, cancellationToken);
+        
         
         return new CreateOrderResult(order);
     }

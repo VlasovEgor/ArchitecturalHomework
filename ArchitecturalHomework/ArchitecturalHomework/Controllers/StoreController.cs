@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using ArchitecturalHomework.DTO;
+using ArchitecturalHomework.Filters;
 using ArchitecturalHomework.Models;
 using ArchitecturalHomework.Services;
 
@@ -13,12 +14,14 @@ using Microsoft.AspNetCore.Mvc;
 public class StoreController: ControllerBase
 {
     private readonly PurchaseService _purchaseService;
+    private readonly IIdempotencyStore _idempotencyStore;
     private readonly ILogger<StoreController> _logger;
     
-    public StoreController(PurchaseService purchaseService, ILogger<StoreController> logger)
+    public StoreController(PurchaseService purchaseService, ILogger<StoreController> logger, IIdempotencyStore idempotencyStore)
     {
         _purchaseService = purchaseService;
         _logger = logger;
+        _idempotencyStore = idempotencyStore;
     }
 
     [HttpGet]
@@ -50,7 +53,9 @@ public class StoreController: ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> Post(CreateOrderRequest createOrderRequest, CancellationToken cancellationToken)
+    [TypeFilter<IdempotencyFilter>]
+    public async Task<IActionResult> Post([FromHeader(Name = "Idempotency-Key")]string? idempotencyKey,
+        CreateOrderRequest createOrderRequest, CancellationToken cancellationToken)
     {   
         if (createOrderRequest.Validate(new ValidationContext(createOrderRequest)).Any())
            return BadRequest();
@@ -58,7 +63,21 @@ public class StoreController: ControllerBase
         CreateOrderResult result = await _purchaseService.CreateOrder(createOrderRequest, cancellationToken);
 
         if(result.ErrorCode != CreateOrderError.None)
-            return BadRequest(result.ErrorCode);
+            return BadRequest(new
+            {
+                Code = result.ErrorCode.ToString(),
+                Message = result.ErrorMessage ?? result.ErrorCode switch
+                {
+                    CreateOrderError.InvalidRequest => "The order request is invalid.",
+                    CreateOrderError.CustomerNotFound => "Customer not found.",
+                    CreateOrderError.ProductNotFound => "Product not found.",
+                    CreateOrderError.InsufficientStock => "Insufficient stock to create the order.",
+                    CreateOrderError.InsufficientFundsOnBalance => "Insufficient funds to complete the payment.",
+                    CreateOrderError.UnknownPaymentMethod => "The requested payment method is not supported.",
+                    CreateOrderError.PaymentDeclined => "The payment provider declined the payment.",
+                    _ => "Order creation failed."
+                }
+            });
         
         List<OrderItemDto> orderItemDtos = new List<OrderItemDto>();
         foreach (OrderItem orderItem in result.Order.OrderItems)
@@ -72,6 +91,8 @@ public class StoreController: ControllerBase
             result.Order.CustomerId, 
             result.Order.OrderDate, 
             orderItemDtos.ToArray());
+        
+        _idempotencyStore.SetIdempotencyKey(idempotencyKey, orderDto);
         
         return Ok(orderDto);
     }

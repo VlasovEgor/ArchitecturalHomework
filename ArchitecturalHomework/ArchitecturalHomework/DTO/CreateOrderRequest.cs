@@ -7,6 +7,7 @@ public record CreateOrderRequest: IValidatableObject
 {
     public Guid CustomerId { get; init; }
     public List<CreateOrderItemRequest> OrderItems { get; init; } = [];
+    public string PaymentMethod { get; init; } = string.Empty;
     
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

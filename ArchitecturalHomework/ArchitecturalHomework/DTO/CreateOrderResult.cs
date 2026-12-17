@@ -2,7 +2,8 @@
 
 namespace ArchitecturalHomework.DTO;
 
-public record CreateOrderResult(Order? Order = null, CreateOrderError ErrorCode = CreateOrderError.None);
+public record CreateOrderResult(Order? Order = null, CreateOrderError ErrorCode = CreateOrderError.None,
+    string? ErrorMessage = null);
 
 public enum CreateOrderError
 {
@@ -11,5 +12,8 @@ public enum CreateOrderError
     CustomerNotFound,
     ProductNotFound,
     InsufficientStock,
-    InsufficientFundsOnBalance
+    InsufficientFundsOnBalance,
+    PaymentFailed,
+    UnknownPaymentMethod,
+    PaymentDeclined
 }

@@ -1,4 +1,5 @@
 using ArchitecturalHomework;
+using ArchitecturalHomework.Payment;
 using ArchitecturalHomework.Repositories;
 using ArchitecturalHomework.Services;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,15 @@ builder.Services.AddTransient<IOrderRepository, StoreRepository>();
 builder.Services.AddTransient<PurchaseService>();
 builder.Services.AddTransient<DiscountService>();
 builder.Services.AddTransient<EmailService>();
+
+builder.Services.AddTransient<PaymentService>();
+builder.Services.AddTransient<PaymentRouter>();
+builder.Services.AddKeyedTransient<IPaymentProvider, SbpPaymentProvider>("Sbp");
+builder.Services.AddKeyedTransient<IPaymentProvider, CryptoPaymentProvider>("Crypto");
+builder.Services.AddKeyedTransient<IPaymentProvider, CardPaymentProvider>("Card");
+builder.Services.AddKeyedTransient<IPaymentProvider, PayPalPaymentProvider>("PayPal");
+
+builder.Services.AddSingleton<IIdempotencyStore, IdempotencyStore>();
 
 builder.Services.AddDbContext<StoreDbContext>();
 
