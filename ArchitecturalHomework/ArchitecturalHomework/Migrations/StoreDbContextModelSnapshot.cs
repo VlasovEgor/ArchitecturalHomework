@@ -54,6 +54,17 @@ namespace ArchitecturalHomework.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArchitecturalHomework.Models.InboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("InboxMessages");
+                });
+
             modelBuilder.Entity("ArchitecturalHomework.Models.Order", b =>
                 {
                     b.Property<Guid>("OrderId")
@@ -124,6 +135,27 @@ namespace ArchitecturalHomework.Migrations
 
                             t.HasCheckConstraint("CK_Products_Quantity_Min", "\"Quantity\" >= 0");
                         });
+                });
+
+            modelBuilder.Entity("ArchitecturalHomework.Outbox.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("OccuredOn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("ProcessedOn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("OutboxMessages");
                 });
 
             modelBuilder.Entity("ArchitecturalHomework.Models.Order", b =>

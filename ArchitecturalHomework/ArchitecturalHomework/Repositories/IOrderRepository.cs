@@ -1,4 +1,5 @@
 ﻿using ArchitecturalHomework.Models;
+using ArchitecturalHomework.Outbox;
 
 namespace ArchitecturalHomework.Repositories;
 
@@ -9,6 +10,7 @@ public interface IOrderRepository
      Task<Customer?> TryGetCustomer(Guid customerId, CancellationToken cancellationToken);
      Task<Product?> TryGetProduct(Guid productId, CancellationToken cancellationToken);
      Task<bool> HasProduct(Guid productId, CancellationToken cancellationToken);
-     Task CreateOrder(Order order, CancellationToken cancellationToken);
+     Task CreateOrder(Order order, OutboxMessage message, CancellationToken cancellationToken);
      Task<Order?> TryGetOrder(Guid orderId, CancellationToken cancellationToken);
+
 }

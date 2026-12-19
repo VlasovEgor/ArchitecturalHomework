@@ -1,9 +1,11 @@
 ﻿using ArchitecturalHomework.Models;
+using ArchitecturalHomework.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ArchitecturalHomework.Repositories;
 
-public class StoreRepository: IOrderRepository
+public class StoreRepository: IOrderRepository, IOutboxRepository, IInboxRepository
 {   
     private readonly StoreDbContext _storeDbContext;
     
@@ -43,10 +45,11 @@ public class StoreRepository: IOrderRepository
         return result;
     }
 
-    public async Task CreateOrder(Order order, CancellationToken cancellationToken)
+    public async Task CreateOrder(Order order, OutboxMessage message, CancellationToken cancellationToken)
     {
         await _storeDbContext.Orders.AddAsync(order, cancellationToken);
         await _storeDbContext.OrderItems.AddRangeAsync(order.OrderItems, cancellationToken);
+        await _storeDbContext.OutboxMessages.AddAsync(message, cancellationToken);
         await _storeDbContext.SaveChangesAsync(cancellationToken);
     }
 
@@ -55,5 +58,35 @@ public class StoreRepository: IOrderRepository
          return  await _storeDbContext.Orders.Include(order => order.OrderItems)
             .ThenInclude(orderItem => orderItem.Product)
             .FirstOrDefaultAsync(o => o.OrderId == orderId, cancellationToken);
+    }
+
+    public async Task<List<OutboxMessage>> GetUnprocessedOutboxMessages(CancellationToken cancellationToken)
+    {
+        return await _storeDbContext.OutboxMessages.Where(o => o.ProcessedOn == null).ToListAsync(cancellationToken);
+    }
+
+    public async Task MarkOutboxMessageAsProcessed(OutboxMessage message, CancellationToken cancellationToken)
+    { 
+        message.ProcessedOn = DateTimeOffset.UtcNow;
+        await _storeDbContext.SaveChangesAsync(cancellationToken);
+       
+    }
+
+    public async Task<bool> HasMessage(Guid messageId, CancellationToken cancellationToken)
+    {
+        return await _storeDbContext.InboxMessages.AnyAsync(m => m.Id == messageId, cancellationToken);
+    }
+
+    public async Task SetMessage(Guid messageId, CancellationToken cancellationToken)
+    {
+        await _storeDbContext.InboxMessages.AddAsync(new InboxMessage() { Id = messageId, }, cancellationToken);
+        try
+        {
+            await _storeDbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+               { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_InboxMessages" })
+        {
+        }
     }
 }

@@ -1,5 +1,6 @@
 ﻿using ArchitecturalHomework.DTO;
 using ArchitecturalHomework.Models;
+using ArchitecturalHomework.Outbox;
 using ArchitecturalHomework.Payment;
 using ArchitecturalHomework.Repositories;
 
@@ -9,17 +10,15 @@ public class PurchaseService
 {
     private readonly IOrderRepository _storeRepository;
     private readonly DiscountService _discountService;
-    private readonly EmailService _emailService;
     private readonly PaymentService _paymentService;
     private readonly ILogger<PurchaseService> _logger;
 
     public PurchaseService(IOrderRepository storeRepository, DiscountService discountService, ILogger<PurchaseService>
-        logger, EmailService emailService, PaymentService paymentService, IIdempotencyStore idempotencyStore)
+        logger, PaymentService paymentService)
     {
         _storeRepository = storeRepository;
         _discountService = discountService;
         _logger = logger;
-        _emailService = emailService;
         _paymentService = paymentService;
     }
 
@@ -53,9 +52,15 @@ public class PurchaseService
         }
         
         Order order = await PrepareOrderAsync(customer.CustomerId, createOrderRequest.OrderItems, cancellationToken);
-        _emailService.Send();
-        await _storeRepository.CreateOrder(order, cancellationToken);
         
+        OutboxMessage message = new OutboxMessage()
+        {
+            Id = Guid.NewGuid(),
+            Payload = order.OrderId.ToString(),
+            OccuredOn = DateTimeOffset.UtcNow
+        };
+        
+        await _storeRepository.CreateOrder(order, message, cancellationToken);
         
         return new CreateOrderResult(order);
     }
@@ -128,10 +133,11 @@ public class PurchaseService
                 Price = product!.Price
             };
 
-            product.Quantity -= (uint)orderItem.Quantity;
-            _logger.LogDebug(
-                "Prepared stock deduction for product {ProductId}, order {OrderId}: quantity {Quantity}, remaining quantity {RemainingQuantity}.",
-                product.ProductId, order.OrderId, orderItem.Quantity, product.Quantity);
+           // product.Quantity -= (uint)orderItem.Quantity;
+           // _logger.LogDebug(
+           //     "Prepared stock deduction for product {ProductId}, order {OrderId}: quantity {Quantity}, remaining " +
+           // "quantity {RemainingQuantity}.",
+           //     product.ProductId, order.OrderId, orderItem.Quantity, product.Quantity);
             orderItems.Add(orderItem);
         }
 

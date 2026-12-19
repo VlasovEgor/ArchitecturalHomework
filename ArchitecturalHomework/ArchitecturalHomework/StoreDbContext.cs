@@ -1,5 +1,6 @@
 ﻿using ArchitecturalHomework.Configuration;
 using ArchitecturalHomework.Models;
+using ArchitecturalHomework.Outbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArchitecturalHomework;
@@ -10,6 +11,8 @@ public class StoreDbContext: DbContext
     public DbSet<Order> Orders { get; set; }
     public DbSet<Product> Products { get; set; }
     public DbSet<OrderItem> OrderItems { get; set; }
+    public DbSet<OutboxMessage>  OutboxMessages { get; set; }
+    public DbSet<InboxMessage> InboxMessages { get; set; }
     
     private readonly IConfiguration _configuration;
     
@@ -29,6 +32,8 @@ public class StoreDbContext: DbContext
         builder.ApplyConfiguration(new ProductsConfiguration());
         builder.ApplyConfiguration(new OrdersConfiguration());
         builder.ApplyConfiguration(new OrderItemsConfiguration());
+        builder.ApplyConfiguration(new OutboxMessageConfiguration());
+        builder.ApplyConfiguration(new InboxMessageConfiguration());
         
         base.OnModelCreating(builder);
     }
