@@ -95,6 +95,6 @@ public class StoreController: ControllerBase
         
         _idempotencyStore.SetIdempotencyKey(idempotencyKey, orderDto);
         
-        return Ok(orderDto);
+        return Accepted(orderDto);
     }
 }

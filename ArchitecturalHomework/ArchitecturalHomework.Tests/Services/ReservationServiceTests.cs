@@ -66,7 +66,7 @@ public class ReservationServiceTests
     }
 
     [Fact]
-    public async Task Reservation_WhenStockIsUnsufficient_ShouldReturnFalse()
+    public async Task Reservation_WhenStockIsInsufficient_ShouldReturnFalse()
     {
         Guid orderId = Guid.NewGuid();
 
@@ -151,7 +151,7 @@ public class ReservationServiceTests
     }
     
     [Fact]
-    public async Task ReleaseReservation_WhenOrderExists_ShouldRestoreQuntity()
+    public async Task ReleaseReservation_WhenOrderExists_ShouldRestoreQuantity()
     {
         Guid orderId = Guid.NewGuid();
 
@@ -196,7 +196,4 @@ public class ReservationServiceTests
         
         Assert.False(result);
     }
-    
-    
-    
 }

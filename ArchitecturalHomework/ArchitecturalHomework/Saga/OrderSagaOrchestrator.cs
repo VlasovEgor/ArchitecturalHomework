@@ -10,19 +10,19 @@ public sealed class OrderSagaOrchestrator
     private readonly IReservationService _reservationService;
     private readonly IPaymentService _paymentService;
     private readonly IShipmentService _shipmentService;
-    private readonly OrderSagaConfiguration _configuration;
+    private readonly OrderSagaConfiguration _entityConfiguration;
     private readonly IOrderSagaRepository _sagaRepository;
     private readonly ResiliencePipeline _retryPipeline;
     
     private readonly Dictionary<OrderSagaState, Func<OrderSaga, CancellationToken, Task<IOrderSagaEvent>>> _entryActions;
 
     public OrderSagaOrchestrator(IReservationService reservationService, IPaymentService paymentService,
-        IShipmentService shipmentService, OrderSagaConfiguration configuration, IOrderSagaRepository sagaRepository, ResiliencePipeline retryPipeline)
+        IShipmentService shipmentService, OrderSagaConfiguration entityConfiguration, IOrderSagaRepository sagaRepository, ResiliencePipeline retryPipeline)
     {
         _reservationService = reservationService;
         _paymentService = paymentService;
         _shipmentService = shipmentService;
-        _configuration = configuration;
+        _entityConfiguration = entityConfiguration;
         _sagaRepository = sagaRepository;
         _retryPipeline = retryPipeline;
 
@@ -49,7 +49,7 @@ public sealed class OrderSagaOrchestrator
         
         if (saga.State == OrderSagaState.Created)
         {
-            OrderSagaState nextState = _configuration.GetNextState(saga.State, orderCreated);
+            OrderSagaState nextState = _entityConfiguration.GetNextState(saga.State, orderCreated);
 
             saga.ChangeState(nextState);
 
@@ -63,7 +63,7 @@ public sealed class OrderSagaOrchestrator
             
             IOrderSagaEvent sagaEvent = await OnEntry(saga, token);
 
-            OrderSagaState nextState = _configuration.GetNextState(saga.State, sagaEvent);
+            OrderSagaState nextState = _entityConfiguration.GetNextState(saga.State, sagaEvent);
 
             saga.ChangeState(nextState);
 
@@ -92,7 +92,6 @@ public sealed class OrderSagaOrchestrator
 
     private async Task<IOrderSagaEvent> Pay(OrderSaga saga, CancellationToken token)
     {   
-        
         try
         {
             PaymentResult result = await _retryPipeline.ExecuteAsync(
@@ -124,7 +123,7 @@ public sealed class OrderSagaOrchestrator
         }
         catch (TransientServiceException)
         {
-            return new PaymentFailed(saga.OrderId);
+            return new ShippingFailed(saga.OrderId);
         }
     }
     

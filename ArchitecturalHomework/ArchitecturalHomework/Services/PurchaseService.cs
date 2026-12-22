@@ -33,13 +33,13 @@ public class PurchaseService
         Guid[] productIds = createOrderRequest.OrderItems.Select(item => item.ProductId).ToArray();
         Dictionary<Guid, Product> products = (await _storeRepository.GetProductsByIds(productIds, cancellationToken)).ToDictionary(p => p.ProductId);
         
-        var (purePrice, errorCode) = ValidateItemsAndCalculateSubtotalAsync(createOrderRequest.OrderItems, products);
+        var (purePrice, errorCode) = ValidateItemsAndCalculateSubtotal(createOrderRequest.OrderItems, products);
         if (errorCode != CreateOrderError.None)
             return new CreateOrderResult(ErrorCode: errorCode);
 
         decimal finalPrice = CalculateFinalPrice(customer.CustomerId, purePrice);
         
-        Order order = PrepareOrderAsync(customer.CustomerId, createOrderRequest.OrderItems, products);
+        Order order = PrepareOrder(customer.CustomerId, createOrderRequest.OrderItems, products);
         
         OrderCreated orderCreated = new OrderCreated(order.OrderId, customer.CustomerId, finalPrice,
             createOrderRequest.PaymentMethod);
@@ -56,7 +56,7 @@ public class PurchaseService
         return new CreateOrderResult(order);
     }
 
-    private (decimal Subtotal, CreateOrderError ErrorCode) ValidateItemsAndCalculateSubtotalAsync(
+    private (decimal Subtotal, CreateOrderError ErrorCode) ValidateItemsAndCalculateSubtotal(
         List<CreateOrderItemRequest> requestedItems, Dictionary<Guid, Product> products)
     {
         decimal purePrice = 0;
@@ -94,7 +94,7 @@ public class PurchaseService
         return finalPrice;
     }
 
-    private Order PrepareOrderAsync(Guid customerId, List<CreateOrderItemRequest> requestedItems,
+    private Order PrepareOrder(Guid customerId, List<CreateOrderItemRequest> requestedItems,
         Dictionary<Guid, Product> products)
     {
         Order order = new Order

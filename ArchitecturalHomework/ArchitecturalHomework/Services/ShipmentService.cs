@@ -1,4 +1,4 @@
-﻿namespace ArchitecturalHomework.Payment;
+﻿namespace ArchitecturalHomework.Services;
 
 public interface IShipmentService
 {

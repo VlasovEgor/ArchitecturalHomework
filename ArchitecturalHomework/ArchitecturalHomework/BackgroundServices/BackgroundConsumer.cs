@@ -28,14 +28,7 @@ public class BackgroundConsumer:BackgroundService
         
         await using IChannel channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
         
-        await channel.ExchangeDeclareAsync(exchange: "orders.dlx", type: ExchangeType.Direct, durable: true,
-            autoDelete: false, cancellationToken: stoppingToken);
-
-        await channel.QueueDeclareAsync(queue: "orders.dlq", durable: true, exclusive: false,
-            autoDelete: false, cancellationToken: stoppingToken);
-
-        await channel.QueueBindAsync(queue: "orders.dlq", exchange: "orders.dlx", routingKey: "orders.failed",
-            cancellationToken: stoppingToken);
+        await RabbitMqTopology.DeclareAsync(channel, stoppingToken);
 
         AsyncEventingBasicConsumer consumer = new AsyncEventingBasicConsumer(channel);
 

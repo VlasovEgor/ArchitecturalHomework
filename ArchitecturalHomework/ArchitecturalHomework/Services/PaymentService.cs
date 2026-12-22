@@ -1,7 +1,8 @@
 ﻿using ArchitecturalHomework.Models;
+using ArchitecturalHomework.Payment;
 using ArchitecturalHomework.Repositories;
 
-namespace ArchitecturalHomework.Payment;
+namespace ArchitecturalHomework.Services;
 
 public interface IPaymentService
 {

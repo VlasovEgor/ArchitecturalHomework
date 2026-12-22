@@ -3,7 +3,6 @@ using ArchitecturalHomework.Models;
 using ArchitecturalHomework.Outbox;
 using ArchitecturalHomework.Saga;
 using Microsoft.EntityFrameworkCore;
-using OrderSagaConfiguration = ArchitecturalHomework.Configuration.OrderSagaConfiguration;
 
 namespace ArchitecturalHomework;
 
@@ -37,7 +36,7 @@ public class StoreDbContext: DbContext
         builder.ApplyConfiguration(new OrderItemsConfiguration());
         builder.ApplyConfiguration(new OutboxMessageConfiguration());
         builder.ApplyConfiguration(new InboxMessageConfiguration());
-        builder.ApplyConfiguration(new OrderSagaConfiguration());
+        builder.ApplyConfiguration(new OrderSagaEntityConfiguration());
         
         base.OnModelCreating(builder);
     }

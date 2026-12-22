@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace ArchitecturalHomework.Configuration;
 
-public class OrderSagaConfiguration : IEntityTypeConfiguration<OrderSaga>
+public class OrderSagaEntityConfiguration : IEntityTypeConfiguration<OrderSaga>
 {
     public void Configure(EntityTypeBuilder<OrderSaga> builder)
     {

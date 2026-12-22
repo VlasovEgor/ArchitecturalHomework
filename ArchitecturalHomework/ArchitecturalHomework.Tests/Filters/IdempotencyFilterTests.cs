@@ -9,7 +9,7 @@ using Moq;
 
 namespace ArchitecturalHomework.Tests.Filters;
 
-public class IdempotencyFilterTest
+public class IdempotencyFilterTests
 {
     private readonly Mock<IIdempotencyStore> _storeMock = new();
     private readonly Mock<ResourceExecutionDelegate> _nextMock = new();
@@ -17,7 +17,7 @@ public class IdempotencyFilterTest
     private readonly IdempotencyFilter _filter;
     private readonly ResourceExecutingContext _context;
 
-    public IdempotencyFilterTest()
+    public IdempotencyFilterTests()
     {
         _filter = new IdempotencyFilter(_storeMock.Object);
 

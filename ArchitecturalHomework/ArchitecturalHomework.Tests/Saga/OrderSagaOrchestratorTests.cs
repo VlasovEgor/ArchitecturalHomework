@@ -4,6 +4,7 @@ using ArchitecturalHomework.Saga;
 using ArchitecturalHomework.Services;
 using Moq;
 using Polly;
+using Polly.Retry;
 
 namespace ArchitecturalHomework.Tests.Saga;
 
@@ -274,4 +275,65 @@ public class OrderSagaOrchestratorTests
         _shipmentMock.VerifyNoOtherCalls();
     }
     
+    [Fact]
+    public async Task StartAsync_WhenShippingRetriesExhausted_ShouldRefundAndReleaseReservation()
+    {
+        CancellationToken token = CancellationToken.None;
+
+        OrderCreated orderCreated = new(Guid.NewGuid(), Guid.NewGuid(), 1000m, "Card");
+
+        ResiliencePipeline pipeline = new ResiliencePipelineBuilder()
+            .AddRetry(new RetryStrategyOptions
+            {
+                ShouldHandle = new PredicateBuilder().Handle<TransientServiceException>(),
+                MaxRetryAttempts = 3,
+                Delay = TimeSpan.Zero,
+                BackoffType = DelayBackoffType.Exponential,
+            })
+            .Build();
+
+        OrderSagaOrchestrator orchestrator = new(_reservationMock.Object, _paymentMock.Object, _shipmentMock.Object,
+            new OrderSagaConfiguration(), _repositoryMock.Object, pipeline);
+
+        _repositoryMock.Setup(x => x.GetSaga(orderCreated.OrderId, token)).ReturnsAsync((OrderSaga?)null);
+
+        _repositoryMock.Setup(x => x.AddSaga(It.IsAny<OrderSaga>()));
+
+        _repositoryMock.Setup(x => x.SaveChanges(token)).Returns(Task.CompletedTask);
+
+        _reservationMock.Setup(x => x.Reservation(orderCreated.OrderId, token)).ReturnsAsync(true);
+
+        _paymentMock.Setup(x => x.Pay(orderCreated.CustomerId, orderCreated.FinalPrice, orderCreated.PaymentMethod,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentResult { ErrorCode = PaymentError.None });
+
+        _shipmentMock.Setup(x => x.Ship(orderCreated.OrderId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TransientServiceException("Shipping failed"));
+
+        MockSequence sequence = new();
+
+        _paymentMock.InSequence(sequence)
+            .Setup(x => x.Refund(orderCreated.CustomerId, orderCreated.FinalPrice, token))
+            .ReturnsAsync(true);
+
+        _reservationMock.InSequence(sequence)
+            .Setup(x => x.ReleaseReservation(orderCreated.OrderId, token))
+            .ReturnsAsync(true);
+        
+        OrderSaga saga = await orchestrator.StartAsync(orderCreated, token);
+        
+        Assert.Equal(OrderSagaState.Compensated, saga.State);
+
+        _shipmentMock.Verify(x => x.Ship(orderCreated.OrderId, It.IsAny<CancellationToken>()),
+            Times.Exactly(4));
+
+        _paymentMock.Verify(x => x.Refund(orderCreated.CustomerId, orderCreated.FinalPrice, token),
+            Times.Once);
+
+        _reservationMock.Verify(x => x.ReleaseReservation(orderCreated.OrderId, token),
+            Times.Once);
+
+        _shipmentMock.Verify(x => x.CancelShipment(orderCreated.OrderId, token),
+            Times.Never);
+    }
 }

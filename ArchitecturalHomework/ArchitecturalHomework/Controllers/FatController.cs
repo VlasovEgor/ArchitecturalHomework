@@ -9,6 +9,7 @@ using MimeKit;
 
 namespace ArchitecturalHomework.Controllers;
 
+[NonController]
 [ApiController]
 [Route("api/fat/orders")]
 public class FatController: ControllerBase

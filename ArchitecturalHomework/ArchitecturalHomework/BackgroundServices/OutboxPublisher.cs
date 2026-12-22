@@ -27,41 +27,37 @@ public class OutboxPublisher: BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {   
         await using IConnection connection = await _connectionFactory.CreateConnectionAsync(stoppingToken);
-
         
         CreateChannelOptions options = new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true);
         
         await using IChannel channel = await connection.CreateChannelAsync(options, cancellationToken: stoppingToken);
         
-        await channel.QueueDeclareAsync(queue: "orders", durable: true, exclusive: false,
-            autoDelete: false, arguments: _arguments, cancellationToken: stoppingToken);
+        await RabbitMqTopology.DeclareAsync(channel, stoppingToken);
         
         BasicProperties properties = new BasicProperties
         {
             Persistent = true
         };
-        
-        using (PeriodicTimer timer = new PeriodicTimer(TimeSpan.FromSeconds(5)))
-        {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
-            {   
-                using IServiceScope scope = _serviceProvider.CreateScope();
 
-                IOutboxRepository repository = scope.ServiceProvider.GetRequiredService<IOutboxRepository>();
+        using PeriodicTimer timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {   
+            using IServiceScope scope = _serviceProvider.CreateScope();
+
+            IOutboxRepository repository = scope.ServiceProvider.GetRequiredService<IOutboxRepository>();
                 
-                List<OutboxMessage> unprocessedMessages = await repository.GetUnprocessedOutboxMessages
-                     (stoppingToken);
+            List<OutboxMessage> unprocessedMessages = await repository.GetUnprocessedOutboxMessages
+                (stoppingToken);
 
-                foreach (OutboxMessage message in unprocessedMessages)
-                {
-                    await channel.BasicPublishAsync(exchange: string.Empty, routingKey: "orders", mandatory: true, 
-                        body: JsonSerializer.SerializeToUtf8Bytes(message), basicProperties: properties, cancellationToken: 
-                        stoppingToken);
+            foreach (OutboxMessage message in unprocessedMessages)
+            {
+                await channel.BasicPublishAsync(exchange: string.Empty, routingKey: "orders", mandatory: true, 
+                    body: JsonSerializer.SerializeToUtf8Bytes(message), basicProperties: properties, cancellationToken: 
+                    stoppingToken);
                     
-                    await repository.MarkOutboxMessageAsProcessed(message, stoppingToken);
-                }
-                
+                await repository.MarkOutboxMessageAsProcessed(message, stoppingToken);
             }
+                
         }
     }
 }
