@@ -3,6 +3,8 @@ using ArchitecturalHomework.Models;
 using ArchitecturalHomework.Outbox;
 using ArchitecturalHomework.Payment;
 using ArchitecturalHomework.Repositories;
+using System.Text.Json;
+using ArchitecturalHomework.Saga;
 
 namespace ArchitecturalHomework.Services;
 
@@ -10,53 +12,42 @@ public class PurchaseService
 {
     private readonly IOrderRepository _storeRepository;
     private readonly DiscountService _discountService;
-    private readonly PaymentService _paymentService;
     private readonly ILogger<PurchaseService> _logger;
+    private readonly IOrderSagaRepository _sagaRepository;
 
     public PurchaseService(IOrderRepository storeRepository, DiscountService discountService, ILogger<PurchaseService>
-        logger, PaymentService paymentService)
+        logger, IOrderSagaRepository sagaRepository)
     {
         _storeRepository = storeRepository;
         _discountService = discountService;
         _logger = logger;
-        _paymentService = paymentService;
+        _sagaRepository = sagaRepository;
     }
 
     public async Task<CreateOrderResult> CreateOrder(CreateOrderRequest createOrderRequest, CancellationToken cancellationToken)
     {
-        var customer = await _storeRepository.TryGetCustomer(createOrderRequest.CustomerId, cancellationToken);
+        Customer? customer = await _storeRepository.TryGetCustomer(createOrderRequest.CustomerId, cancellationToken);
         if (customer is null)
             return new CreateOrderResult(ErrorCode: CreateOrderError.CustomerNotFound);
-
-        var (purePrice, errorCode) = await ValidateItemsAndCalculateSubtotalAsync(createOrderRequest.OrderItems, cancellationToken);
+        
+        Guid[] productIds = createOrderRequest.OrderItems.Select(item => item.ProductId).ToArray();
+        Dictionary<Guid, Product> products = (await _storeRepository.GetProductsByIds(productIds, cancellationToken)).ToDictionary(p => p.ProductId);
+        
+        var (purePrice, errorCode) = ValidateItemsAndCalculateSubtotalAsync(createOrderRequest.OrderItems, products);
         if (errorCode != CreateOrderError.None)
             return new CreateOrderResult(ErrorCode: errorCode);
 
         decimal finalPrice = CalculateFinalPrice(customer.CustomerId, purePrice);
         
-        PaymentResult result = await _paymentService.Pay(customer.CustomerId, finalPrice, createOrderRequest.PaymentMethod, 
-            cancellationToken);
+        Order order = PrepareOrderAsync(customer.CustomerId, createOrderRequest.OrderItems, products);
         
-        if (result.IsSuccessful == false)
-        {
-            CreateOrderError createOrderError = result.ErrorCode switch
-            {
-                PaymentError.CustomerNotFound => CreateOrderError.CustomerNotFound,
-                PaymentError.InsufficientFunds => CreateOrderError.InsufficientFundsOnBalance,
-                PaymentError.UnknownPaymentMethod => CreateOrderError.UnknownPaymentMethod,
-                PaymentError.ProviderDeclined => CreateOrderError.PaymentDeclined,
-                _ => CreateOrderError.PaymentFailed
-            };
-
-            return new CreateOrderResult(ErrorCode: createOrderError, ErrorMessage: result.ErrorMessage);
-        }
-        
-        Order order = await PrepareOrderAsync(customer.CustomerId, createOrderRequest.OrderItems, cancellationToken);
+        OrderCreated orderCreated = new OrderCreated(order.OrderId, customer.CustomerId, finalPrice,
+            createOrderRequest.PaymentMethod);
         
         OutboxMessage message = new OutboxMessage()
         {
             Id = Guid.NewGuid(),
-            Payload = order.OrderId.ToString(),
+            Payload = JsonSerializer.Serialize(orderCreated),
             OccuredOn = DateTimeOffset.UtcNow
         };
         
@@ -65,19 +56,15 @@ public class PurchaseService
         return new CreateOrderResult(order);
     }
 
-    private async Task<(decimal Subtotal, CreateOrderError ErrorCode)> ValidateItemsAndCalculateSubtotalAsync(
-        List<CreateOrderItemRequest> requestedItems, CancellationToken cancellationToken)
+    private (decimal Subtotal, CreateOrderError ErrorCode) ValidateItemsAndCalculateSubtotalAsync(
+        List<CreateOrderItemRequest> requestedItems, Dictionary<Guid, Product> products)
     {
-        decimal purePrice = decimal.Zero;
+        decimal purePrice = 0;
 
         foreach (CreateOrderItemRequest orderItem in requestedItems)
         {
-            Product? product = await _storeRepository.TryGetProduct(orderItem.ProductId, cancellationToken);
-            if (product is null)
-            {
-                _logger.LogError("Product {ProductId} not found", orderItem.ProductId);
+            if (!products.TryGetValue(orderItem.ProductId, out var product))
                 return (purePrice, CreateOrderError.ProductNotFound);
-            }
 
             if (product.Quantity < orderItem.Quantity)
             {
@@ -107,8 +94,8 @@ public class PurchaseService
         return finalPrice;
     }
 
-    private async Task<Order> PrepareOrderAsync(Guid customerId, List<CreateOrderItemRequest> requestedItems,
-        CancellationToken cancellationToken)
+    private Order PrepareOrderAsync(Guid customerId, List<CreateOrderItemRequest> requestedItems,
+        Dictionary<Guid, Product> products)
     {
         Order order = new Order
         {
@@ -121,7 +108,7 @@ public class PurchaseService
 
         foreach (CreateOrderItemRequest orderItemRequest in requestedItems)
         {
-            Product? product = await _storeRepository.TryGetProduct(orderItemRequest.ProductId, cancellationToken);
+            Product product = products[orderItemRequest.ProductId];
 
             OrderItem orderItem = new OrderItem()
             {
@@ -132,12 +119,7 @@ public class PurchaseService
                 Product = product!,
                 Price = product!.Price
             };
-
-           // product.Quantity -= (uint)orderItem.Quantity;
-           // _logger.LogDebug(
-           //     "Prepared stock deduction for product {ProductId}, order {OrderId}: quantity {Quantity}, remaining " +
-           // "quantity {RemainingQuantity}.",
-           //     product.ProductId, order.OrderId, orderItem.Quantity, product.Quantity);
+            
             orderItems.Add(orderItem);
         }
 
@@ -148,5 +130,12 @@ public class PurchaseService
     public async Task<Order?> GetOrder(Guid orderId, CancellationToken cancellationToken)
     {
        return await _storeRepository.TryGetOrder(orderId, cancellationToken);
+    }
+    
+    public async Task<OrderStatus> GetOrderStatus(Guid orderId, CancellationToken token)
+    {
+        OrderSaga? saga = await _sagaRepository.GetSaga(orderId, token);
+
+        return saga?.OrderStatus ?? OrderStatus.Pending;
     }
 }

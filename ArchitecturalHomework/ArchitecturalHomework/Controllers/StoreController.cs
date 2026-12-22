@@ -43,8 +43,11 @@ public class StoreController: ControllerBase
             OrderItemDto itemDto = new OrderItemDto(orderItem.Product.Name, orderItem.Quantity,  orderItem.Price);
             orderItemDtos.Add(itemDto);
         }
-
-        OrderDto orderDto = new OrderDto(result.OrderId, result.CustomerId, result.OrderDate, orderItemDtos.ToArray());
+        
+        OrderStatus status = await _purchaseService.GetOrderStatus(orderId, cancellationToken);
+        
+        OrderDto orderDto = new OrderDto(result.OrderId, result.CustomerId, result.OrderDate, status,
+            orderItemDtos.ToArray());
         
         _logger.LogInformation("Order {OrderId} retrieved. Item count: {ItemCount}.",
             result.OrderId, orderItemDtos.Count);
@@ -57,9 +60,6 @@ public class StoreController: ControllerBase
     public async Task<IActionResult> Post([FromHeader(Name = "Idempotency-Key")]string? idempotencyKey,
         CreateOrderRequest createOrderRequest, CancellationToken cancellationToken)
     {   
-        if (createOrderRequest.Validate(new ValidationContext(createOrderRequest)).Any())
-           return BadRequest();
-        
         CreateOrderResult result = await _purchaseService.CreateOrder(createOrderRequest, cancellationToken);
 
         if(result.ErrorCode != CreateOrderError.None)
@@ -90,6 +90,7 @@ public class StoreController: ControllerBase
             result.Order.OrderId, 
             result.Order.CustomerId, 
             result.Order.OrderDate, 
+            OrderStatus.Pending,
             orderItemDtos.ToArray());
         
         _idempotencyStore.SetIdempotencyKey(idempotencyKey, orderDto);

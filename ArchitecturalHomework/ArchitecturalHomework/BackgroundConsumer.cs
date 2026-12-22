@@ -1,6 +1,9 @@
 ﻿using System.Text.Json;
 using ArchitecturalHomework.Outbox;
+using ArchitecturalHomework.Repositories;
+using ArchitecturalHomework.Saga;
 using ArchitecturalHomework.Services;
+using Microsoft.EntityFrameworkCore;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -24,6 +27,15 @@ public class BackgroundConsumer:BackgroundService
         await using IConnection connection = await _connectionFactory.CreateConnectionAsync(stoppingToken);
         
         await using IChannel channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
+        
+        await channel.ExchangeDeclareAsync(exchange: "orders.dlx", type: ExchangeType.Direct, durable: true,
+            autoDelete: false, cancellationToken: stoppingToken);
+
+        await channel.QueueDeclareAsync(queue: "orders.dlq", durable: true, exclusive: false,
+            autoDelete: false, cancellationToken: stoppingToken);
+
+        await channel.QueueBindAsync(queue: "orders.dlq", exchange: "orders.dlx", routingKey: "orders.failed",
+            cancellationToken: stoppingToken);
 
         AsyncEventingBasicConsumer consumer = new AsyncEventingBasicConsumer(channel);
 
@@ -36,30 +48,70 @@ public class BackgroundConsumer:BackgroundService
 
     private async Task HandleMessageAsync(object sender, BasicDeliverEventArgs args, CancellationToken token)
     {
-        OutboxMessage? message = JsonSerializer.Deserialize<OutboxMessage>(args.Body.Span);
-       _logger.LogInformation($"Received message: {message}");
-       
-       using IServiceScope scope = _serviceProvider.CreateScope();
+        AsyncEventingBasicConsumer consumer = (AsyncEventingBasicConsumer)sender;
 
-       ReservationService reservationService = scope.ServiceProvider.GetRequiredService<ReservationService>();
-       
-       AsyncEventingBasicConsumer consumer = (AsyncEventingBasicConsumer)sender;
+        try
+        {   
+            OutboxMessage message = JsonSerializer.Deserialize<OutboxMessage>(args.Body.Span) ?? throw new JsonException("Invalid outbox message.");
+            
+            if (string.IsNullOrWhiteSpace(message.Payload))
+                throw new JsonException("Empty payload.");
+            
+            OrderCreated orderCreated = JsonSerializer.Deserialize<OrderCreated>(message.Payload) ?? throw new 
+                JsonException("Invalid OrderCreated event.");
 
-       if (message == null)
-       {
-           await consumer.Channel.BasicNackAsync(args.DeliveryTag, multiple: false, false, cancellationToken: token);
-           return;
-       }
-         
-       
-       bool successfully = await reservationService.Reservation(message, token);
+            if (message.Id == Guid.Empty || orderCreated.OrderId == Guid.Empty || 
+                orderCreated.CustomerId == Guid.Empty || string.IsNullOrWhiteSpace(orderCreated.PaymentMethod))
+            {
+                throw new JsonException("Invalid message data.");
+            }
+            
+            await ProcessOrderAsync(message.Id, orderCreated, token);
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            _logger.LogError(exception, "Message processing failed");
 
-       if (successfully)
-       {    
-           await consumer.Channel.BasicAckAsync(args.DeliveryTag, multiple: false, cancellationToken: token);
-           return;
-       }
+            await consumer.Channel.BasicNackAsync(
+                args.DeliveryTag, false, false, token);
+
+            return;
+        }
+
+        await consumer.Channel.BasicAckAsync(args.DeliveryTag, false, token);
+
        
-       await consumer.Channel.BasicNackAsync(args.DeliveryTag, multiple: false, false, cancellationToken: token);
+    }
+
+    private async Task ProcessOrderAsync(Guid messageId, OrderCreated orderCreated, CancellationToken token)
+    {
+        await using AsyncServiceScope scope = _serviceProvider.CreateAsyncScope();
+
+        IServiceProvider provider = scope.ServiceProvider;
+
+        StoreDbContext context = provider.GetRequiredService<StoreDbContext>();
+        IInboxRepository inbox = provider.GetRequiredService<IInboxRepository>();
+        OrderSagaOrchestrator orchestrator = provider.GetRequiredService<OrderSagaOrchestrator>();
+
+        long key = BitConverter.ToInt64(orderCreated.OrderId.ToByteArray());
+
+        await context.Database.OpenConnectionAsync(token);
+
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock({key})", token);
+
+        try
+        {
+            if (await inbox.HasMessage(messageId, token))
+                return;
+
+            await orchestrator.StartAsync(orderCreated, token);
+
+            await inbox.SetMessage(messageId, token);
+        }
+        finally
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_unlock({key})", CancellationToken.None);
+        }
     }
 }

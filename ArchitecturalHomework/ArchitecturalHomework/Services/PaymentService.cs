@@ -3,7 +3,13 @@ using ArchitecturalHomework.Repositories;
 
 namespace ArchitecturalHomework.Payment;
 
-public class PaymentService
+public interface IPaymentService
+{
+    Task<PaymentResult> Pay(Guid customerId, decimal finalPrice, string paymentMethod, CancellationToken cancellationToken);
+    Task<bool> Refund(Guid customerId, decimal amount, CancellationToken token);
+}
+
+public class PaymentService: IPaymentService
 {   
     private readonly IOrderRepository _orderRepository;
     private readonly ILogger<PaymentService> _logger;
@@ -16,24 +22,20 @@ public class PaymentService
         _router = router;
     }
     
-    public async Task<PaymentResult> Pay(Guid customerCustomerId, decimal finalPrice, string paymentMethod, 
+    public async Task<PaymentResult> Pay(Guid customerId, decimal finalPrice, string paymentMethod, 
         CancellationToken cancellationToken)
     {
-        Customer? customer = await _orderRepository.TryGetCustomer(customerCustomerId, cancellationToken);
+        Customer? customer = await _orderRepository.TryGetCustomer(customerId, cancellationToken);
         if (customer == null)
             return new PaymentResult() { ErrorCode = PaymentError.CustomerNotFound };
         
-        bool canAfford = CheckCanAfford(customer, finalPrice);
-        
-        if (canAfford == false)
+        if (CheckCanAfford(customer, finalPrice) == false)
             return new PaymentResult() { ErrorCode = PaymentError.InsufficientFunds };
         
         IPaymentProvider? provider = _router.PaymentProvider(paymentMethod);
 
         if (provider is null)
-        {
             return new PaymentResult() { ErrorCode = PaymentError.UnknownPaymentMethod };
-        }
 
         PaymentResult result = await provider.ChargeAsync();
 
@@ -51,5 +53,20 @@ public class PaymentService
         _logger.LogWarning("Order for customer {CustomerId} rejected: insufficient funds for total {FinalPrice}.",
             customer.CustomerId, finalPrice);
         return false;
+    }
+    
+    public async Task<bool> Refund(Guid customerId, decimal amount, CancellationToken token)
+    {
+        Customer? customer = await _orderRepository.TryGetCustomer(customerId, token);
+
+        if (customer == null)
+        {
+            _logger.LogError("Customer {CustomerId} not found", customerId);
+            return false;
+        }
+
+        customer.Balance += amount;
+
+        return true;
     }
 }

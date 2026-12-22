@@ -29,6 +29,7 @@ namespace ArchitecturalHomework.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Balance")
+                        .IsConcurrencyToken()
                         .HasColumnType("numeric");
 
                     b.Property<string>("Email")
@@ -125,6 +126,7 @@ namespace ArchitecturalHomework.Migrations
                         .HasColumnType("numeric");
 
                     b.Property<long>("Quantity")
+                        .IsConcurrencyToken()
                         .HasColumnType("bigint");
 
                     b.HasKey("ProductId");
@@ -156,6 +158,40 @@ namespace ArchitecturalHomework.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("OutboxMessages");
+                });
+
+            modelBuilder.Entity("ArchitecturalHomework.Saga.OrderSaga", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("FinalPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("State")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex("State", "UpdatedAt");
+
+                    b.ToTable("OrderSagas");
                 });
 
             modelBuilder.Entity("ArchitecturalHomework.Models.Order", b =>

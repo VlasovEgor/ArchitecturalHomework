@@ -11,7 +11,7 @@ public class ProductsConfiguration: IEntityTypeConfiguration<Product>
         builder.HasKey(p => p.ProductId);
         
         builder.Property(p => p.Price).IsRequired();
-        builder.Property(p => p.Quantity).IsRequired();
+        builder.Property(p => p.Quantity).IsRequired().IsConcurrencyToken();
         
         builder.Property(p=> p.Name).IsRequired().HasMaxLength(50);
         

@@ -11,6 +11,13 @@ public class OutboxPublisher: BackgroundService
     private readonly IServiceProvider _serviceProvider;
     private readonly ConnectionFactory _connectionFactory;
 
+    private readonly Dictionary<string, object?> _arguments = new Dictionary<string, object?>
+    {
+        { "x-dead-letter-exchange", "orders.dlx" },
+        { "x-dead-letter-routing-key", "orders.failed" }
+    };
+
+
     public OutboxPublisher(IServiceProvider serviceProvider, ConnectionFactory connectionFactory)
     {
         _serviceProvider = serviceProvider;
@@ -25,8 +32,9 @@ public class OutboxPublisher: BackgroundService
         CreateChannelOptions options = new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true);
         
         await using IChannel channel = await connection.CreateChannelAsync(options, cancellationToken: stoppingToken);
+        
         await channel.QueueDeclareAsync(queue: "orders", durable: true, exclusive: false,
-            autoDelete: false, arguments: null, cancellationToken: stoppingToken);
+            autoDelete: false, arguments: _arguments, cancellationToken: stoppingToken);
         
         BasicProperties properties = new BasicProperties
         {

@@ -12,5 +12,7 @@ public interface IOrderRepository
      Task<bool> HasProduct(Guid productId, CancellationToken cancellationToken);
      Task CreateOrder(Order order, OutboxMessage message, CancellationToken cancellationToken);
      Task<Order?> TryGetOrder(Guid orderId, CancellationToken cancellationToken);
+     Task SaveChanges(CancellationToken cancellationToken);
+     Task<List<Product>> GetProductsByIds(Guid[] productIds, CancellationToken token);
 
 }

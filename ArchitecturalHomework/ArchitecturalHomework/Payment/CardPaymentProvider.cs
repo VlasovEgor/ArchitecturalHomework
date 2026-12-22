@@ -14,7 +14,22 @@ public class CardPaymentProvider:IPaymentProvider
     public async Task<PaymentResult> ChargeAsync()
     {   
         await Task.Delay(3000);
-        _logger.LogInformation("The card payment was successful.");
+        
+        if (Random.Shared.Next(100) < 30)
+            throw new TransientServiceException("Payment provider is temporarily unavailable.");
+        
+        if (Random.Shared.Next(100) < 30)
+        {
+            _logger.LogWarning("Payment declined.");
+
+            return new PaymentResult
+            {
+                ErrorCode = PaymentError.ProviderDeclined
+            };
+        }
+
+        _logger.LogInformation("Payment successful.");
+
         return new PaymentResult();
             
     }

@@ -19,6 +19,11 @@ public record CreateOrderRequest: IValidatableObject
             yield return new ValidationResult("Order must contain at least one item.", [nameof(OrderItems)]);
             yield break;
         }
+
+        if (string.IsNullOrWhiteSpace(PaymentMethod))
+        {
+            yield return new ValidationResult("PaymentMethod cannot be empty.", [nameof(PaymentMethod)]);
+        }
         
         HashSet<Guid> productIds = [];
         for (int i = 0; i < OrderItems.Count; i++)

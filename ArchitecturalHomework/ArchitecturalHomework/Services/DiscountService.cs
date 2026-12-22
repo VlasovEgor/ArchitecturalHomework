@@ -2,10 +2,10 @@
 
 public class DiscountService
 {   
-    private const float DISCOUNT = 0.1f;
+    private const decimal DISCOUNT = 0.1m;
     
     public decimal Calculation(decimal purePrice)
     {
-        return purePrice * (decimal)(1-DISCOUNT);
+        return purePrice * (1-DISCOUNT);
     }
 }

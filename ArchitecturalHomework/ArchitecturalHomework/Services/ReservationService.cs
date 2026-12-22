@@ -1,30 +1,27 @@
 ﻿using ArchitecturalHomework.Models;
-using ArchitecturalHomework.Outbox;
 using ArchitecturalHomework.Repositories;
 
 namespace ArchitecturalHomework.Services;
 
-public class ReservationService
+public interface IReservationService
 {
+    Task<bool> Reservation(Guid orderId, CancellationToken token);
+    Task<bool> ReleaseReservation(Guid orderId, CancellationToken token);
+}
+
+public class ReservationService: IReservationService
+{   
     private readonly IOrderRepository _orderRepository;
-    private readonly IInboxRepository _inboxRepository;
     private readonly ILogger<ReservationService> _logger;
 
-    public ReservationService(IOrderRepository orderRepository, ILogger<ReservationService> logger,
-        IInboxRepository inboxRepository)
+    public ReservationService(IOrderRepository orderRepository, ILogger<ReservationService> logger)
     {
         _orderRepository = orderRepository;
         _logger = logger;
-        _inboxRepository = inboxRepository;
     }
 
-    public async Task<bool> Reservation(OutboxMessage message, CancellationToken token)
+    public async Task<bool> Reservation(Guid orderId, CancellationToken token)
     {
-        if (await _inboxRepository.HasMessage(message.Id, token))
-            return true;
-
-        Guid orderId = Guid.Parse(message.Payload);
-
         Order? order = await _orderRepository.TryGetOrder(orderId, token);
         if (order == null)
         {
@@ -36,23 +33,38 @@ public class ReservationService
 
         foreach (OrderItem orderItem in order.OrderItems)
         {
-            Product? product = await _orderRepository.TryGetProduct(orderItem.ProductId, token);
-            if (product == null)
-            {
-                _logger.LogError($"Product {orderItem.ProductId} not found");
-                return false;
-            }
+            Product? product = orderItem.Product;
 
             if (product.Quantity < orderItem.Quantity)
             {
                 _logger.LogError($"Product {orderItem.ProductId} is less than {orderItem.Quantity}");
                 return false;
             }
+        }
+        
+        foreach (OrderItem orderItem in order.OrderItems)
+        {
+            orderItem.Product.Quantity -= (uint)orderItem.Quantity;
+        }
+        
+        return true;
+    }
+    
+    public async Task<bool> ReleaseReservation(Guid orderId, CancellationToken token)
+    {
+        Order? order = await _orderRepository.TryGetOrder(orderId, token);
 
-            product.Quantity -= (uint)orderItem.Quantity;
+        if (order == null)
+        {
+            _logger.LogError("Order {OrderId} not found", orderId);
+            return false;
         }
 
-        await _inboxRepository.SetMessage(message.Id, token);
+        foreach (OrderItem orderItem in order.OrderItems)
+        {
+            orderItem.Product.Quantity += (uint)orderItem.Quantity;
+        }
+
         return true;
     }
 }

@@ -1,8 +1,10 @@
 using ArchitecturalHomework;
 using ArchitecturalHomework.Payment;
 using ArchitecturalHomework.Repositories;
+using ArchitecturalHomework.Saga;
 using ArchitecturalHomework.Services;
-using Microsoft.EntityFrameworkCore;
+using Polly;
+using Polly.Retry;
 using RabbitMQ.Client;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,12 +19,18 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddScoped<IOrderRepository, StoreRepository>();
 builder.Services.AddScoped<IOutboxRepository, StoreRepository>();
 builder.Services.AddScoped<IInboxRepository, StoreRepository>();
+builder.Services.AddScoped<IOrderSagaRepository, StoreRepository>();
 builder.Services.AddTransient<PurchaseService>();
 builder.Services.AddTransient<DiscountService>();
 
-builder.Services.AddTransient<PaymentService>();
+builder.Services.AddSingleton<OrderSagaConfiguration>();
+builder.Services.AddScoped<OrderSagaOrchestrator>();
+
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.AddScoped<IReservationService, ReservationService>();
+builder.Services.AddScoped<IShipmentService, ShipmentService>();
+
 builder.Services.AddTransient<PaymentRouter>();
-builder.Services.AddTransient<ReservationService>();
 builder.Services.AddKeyedTransient<IPaymentProvider, SbpPaymentProvider>("Sbp");
 builder.Services.AddKeyedTransient<IPaymentProvider, CryptoPaymentProvider>("Crypto");
 builder.Services.AddKeyedTransient<IPaymentProvider, CardPaymentProvider>("Card");
@@ -34,7 +42,6 @@ builder.Services.AddHostedService<OutboxPublisher>();
 builder.Services.AddHostedService<BackgroundConsumer>();
 
 builder.Services.AddDbContext<StoreDbContext>();
-
 
 builder.Services.AddSingleton<ConnectionFactory>(sp =>
 {
@@ -48,6 +55,28 @@ builder.Services.AddSingleton<ConnectionFactory>(sp =>
         Password = config["RabbitMQ:Password"]!
     };
 });
+
+builder.Services.AddSingleton<ResiliencePipeline>(provider =>
+{
+    ILogger<OrderSagaOrchestrator> logger = provider.GetRequiredService<ILogger<OrderSagaOrchestrator>>();
+
+    return new ResiliencePipelineBuilder().AddRetry(new RetryStrategyOptions
+        {
+            ShouldHandle = new PredicateBuilder().Handle<TransientServiceException>(),
+
+            MaxRetryAttempts = 3,
+            Delay = TimeSpan.FromSeconds(1),
+            BackoffType = DelayBackoffType.Exponential,
+
+            OnRetry = args =>
+            {
+                logger.LogWarning("Retry {Attempt} after {Delay} seconds", args.AttemptNumber + 1, args.RetryDelay.TotalSeconds);
+                return ValueTask.CompletedTask;
+            }
+        })
+        .Build();
+});
+
 
 var app = builder.Build();
 

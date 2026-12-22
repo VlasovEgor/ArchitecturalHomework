@@ -16,6 +16,8 @@ public class CustomersConfiguration: IEntityTypeConfiguration<Customer>
         
         builder.Property(c => c.Email).IsRequired().HasMaxLength(50);
         
+        builder.Property(c => c.Balance).IsConcurrencyToken();
+        
         builder.ToTable(table => table.HasCheckConstraint("CK_Customers_Balance_Min", "\"Balance\" >= 0"));
     }
 }

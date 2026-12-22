@@ -48,8 +48,9 @@ public class FatController: ControllerBase
             OrderItemDto itemDto = new OrderItemDto(orderItem.Product.Name, orderItem.Quantity,  orderItem.Price);
             orderItemDtos.Add(itemDto);
         }
-
-        OrderDto orderDto = new OrderDto(result.OrderId, result.CustomerId, result.OrderDate, orderItemDtos.ToArray());
+        
+        OrderDto orderDto = new OrderDto(result.OrderId, result.CustomerId, result.OrderDate,  OrderStatus.Pending,
+            orderItemDtos.ToArray());
         
         _logger.LogInformation("Order {OrderId} retrieved. Item count: {ItemCount}.",
             result.OrderId, orderItemDtos.Count);

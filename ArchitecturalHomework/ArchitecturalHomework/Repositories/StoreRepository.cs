@@ -1,11 +1,12 @@
 ﻿using ArchitecturalHomework.Models;
 using ArchitecturalHomework.Outbox;
+using ArchitecturalHomework.Saga;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace ArchitecturalHomework.Repositories;
 
-public class StoreRepository: IOrderRepository, IOutboxRepository, IInboxRepository
+public class StoreRepository: IOrderRepository, IOutboxRepository, IInboxRepository, IOrderSagaRepository
 {   
     private readonly StoreDbContext _storeDbContext;
     
@@ -58,6 +59,26 @@ public class StoreRepository: IOrderRepository, IOutboxRepository, IInboxReposit
          return  await _storeDbContext.Orders.Include(order => order.OrderItems)
             .ThenInclude(orderItem => orderItem.Product)
             .FirstOrDefaultAsync(o => o.OrderId == orderId, cancellationToken);
+    }
+
+    public async Task<OrderSaga?> GetSaga(Guid orderId, CancellationToken token)
+    {
+        return await _storeDbContext.OrderSagas.FirstOrDefaultAsync(s => s.OrderId == orderId, token);
+    }
+
+    public void AddSaga(OrderSaga saga)
+    {
+        _storeDbContext.OrderSagas.Add(saga);
+    }
+
+    public async Task SaveChanges(CancellationToken cancellationToken)
+    {
+        await _storeDbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<List<Product>> GetProductsByIds(Guid[] productIds, CancellationToken token)
+    {
+        return await _storeDbContext.Products.Where(p => productIds.Contains(p.ProductId)).ToListAsync(token);
     }
 
     public async Task<List<OutboxMessage>> GetUnprocessedOutboxMessages(CancellationToken cancellationToken)

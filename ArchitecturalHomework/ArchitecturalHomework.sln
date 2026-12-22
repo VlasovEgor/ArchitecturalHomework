@@ -2,6 +2,8 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArchitecturalHomework", "ArchitecturalHomework\ArchitecturalHomework.csproj", "{73F5D4CB-38F6-4891-BA13-EDD67D7BF90B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArchitecturalHomework.Tests", "ArchitecturalHomework.Tests\ArchitecturalHomework.Tests.csproj", "{54948CF4-5A28-41EC-ADE8-FF95E81C8159}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -12,5 +14,9 @@ Global
 		{73F5D4CB-38F6-4891-BA13-EDD67D7BF90B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{73F5D4CB-38F6-4891-BA13-EDD67D7BF90B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{73F5D4CB-38F6-4891-BA13-EDD67D7BF90B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{54948CF4-5A28-41EC-ADE8-FF95E81C8159}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{54948CF4-5A28-41EC-ADE8-FF95E81C8159}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{54948CF4-5A28-41EC-ADE8-FF95E81C8159}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{54948CF4-5A28-41EC-ADE8-FF95E81C8159}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
